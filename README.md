@@ -267,3 +267,16 @@ Open **`http://127.0.0.1:5173/?city=pune&nointro=1`** (or `http://127.0.0.1:5173
 ```bash
 python scripts/fetch_pune_mumbai_data.py
 ```
+
+---
+
+## Deploy to Vercel (Zero-Config)
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/MRITUNJAYSINGH04/Property_Info_God-s_Eye)
+
+This repository includes [vercel.json](vercel.json) and the Python ASGI serverless entry point [api/index.py](api/index.py):
+
+- **Frontend Build:** `cd web && npm install && npm run build` (outputs `web/dist`).
+- **Serverless API:** All `/api/*` routes map to `api/index.py` (FastAPI), automatically switching SQLite tile caching to `/tmp/property_cache/` when `VERCEL=1` is set.
+- **Browser Fallback:** If a serverless invocation hits Vercel's Hobby 10s timeout, [fallbackClient.js](web/src/lib/fallbackClient.js) seamlessly falls back to browser-side `IndexedDB` caching + direct CORS queries to Overpass, Photon, Open-Meteo, and Wikimedia Commons.
+- **Optional Environment Variable:** Set `VITE_API_BASE_URL` only if you host the FastAPI backend on a separate domain; leave unset for same-origin Vercel deployment.

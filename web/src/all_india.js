@@ -1,5 +1,6 @@
 import Supercluster from 'supercluster';
 import maplibregl from 'maplibre-gl';
+import { apiUrl, fetchEntityDetailsFallback, fetchGeocodeFallback, fetchViewportFallback } from './lib/fallbackClient.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -297,12 +298,14 @@ export function initAllIndiaEngine(map, { initialCity = 'gurgaon', onCityChange 
     dot.className = 'hud-dot fetching';
     document.getElementById('hud-meta').textContent = `SWR streaming (${west}, ${south}) @ z=${z.toFixed(1)}...`;
 
-    const url = `/api/viewport/stream?west=${west}&south=${south}&east=${east}&north=${north}&zoom=${z.toFixed(1)}&force=${force}`;
+    const url = apiUrl(`/api/viewport/stream?west=${west}&south=${south}&east=${east}&north=${north}&zoom=${z.toFixed(1)}&force=${force}`);
     const es = new EventSource(url);
     activeEventSource = es;
 
+    let receivedAny = false;
     es.onmessage = (ev) => {
       try {
+        receivedAny = true;
         const data = JSON.parse(ev.data);
         applyViewportPayload(data, z);
         if (data.phase === 'live' || data.phase === 'cached') {
@@ -315,9 +318,15 @@ export function initAllIndiaEngine(map, { initialCity = 'gurgaon', onCityChange 
       }
     };
 
-    es.onerror = () => {
+    es.onerror = async () => {
       es.close();
       if (activeEventSource === es) activeEventSource = null;
+      if (!receivedAny) {
+        try {
+          const fb = await fetchViewportFallback({ west, south, east, north, zoom: z });
+          applyViewportPayload(fb, z);
+        } catch { /* ignore */ }
+      }
       dot.className = 'hud-dot live';
     };
   }
@@ -556,7 +565,8 @@ export function initAllIndiaEngine(map, { initialCity = 'gurgaon', onCityChange 
         state: ent.state || '',
         zone: ent.zone || '',
       });
-      const det = await fetch(`/api/entity-details?${qs.toString()}`).then((res) => res.json());
+      const detResp = await fetch(apiUrl(`/api/entity-details?${qs.toString()}`), { signal: AbortSignal.timeout(8000) });
+      const det = detResp.ok ? await detResp.json() : await fetchEntityDetailsFallback({ lat: ent.lat, lng: ent.lng, name: ent.name });
 
       // 1. Photos
       const photoBox = document.getElementById('id-photos');
@@ -671,11 +681,11 @@ export function initAllIndiaEngine(map, { initialCity = 'gurgaon', onCityChange 
   };
   document.getElementById('hud-export-csv').onclick = () => {
     const b = map.getBounds();
-    window.open(`/api/export?west=${b.getWest()}&south=${b.getSouth()}&east=${b.getEast()}&north=${b.getNorth()}&zoom=${map.getZoom()}&format=csv`, '_blank');
+    window.open(apiUrl(`/api/export?west=${b.getWest()}&south=${b.getSouth()}&east=${b.getEast()}&north=${b.getNorth()}&zoom=${map.getZoom()}&format=csv`), '_blank');
   };
   document.getElementById('hud-export-json').onclick = () => {
     const b = map.getBounds();
-    window.open(`/api/export?west=${b.getWest()}&south=${b.getSouth()}&east=${b.getEast()}&north=${b.getNorth()}&zoom=${map.getZoom()}&format=json`, '_blank');
+    window.open(apiUrl(`/api/export?west=${b.getWest()}&south=${b.getSouth()}&east=${b.getEast()}&north=${b.getNorth()}&zoom=${map.getZoom()}&format=json`), '_blank');
   };
 
   document.getElementById('hud-layers').querySelectorAll('button').forEach((btn) => {
@@ -705,7 +715,8 @@ export function initAllIndiaEngine(map, { initialCity = 'gurgaon', onCityChange 
     if (!val) { qRes.hidden = true; return; }
     qTimer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/geocode?q=${encodeURIComponent(val)}`).then((r) => r.json());
+        const gRes = await fetch(apiUrl(`/api/geocode?q=${encodeURIComponent(val)}`), { signal: AbortSignal.timeout(5000) });
+        const res = gRes.ok ? await gRes.json() : await fetchGeocodeFallback(val);
         const items = res.results || [];
         if (!items.length) { qRes.hidden = true; return; }
         qRes.innerHTML = items.map((it, idx) =>

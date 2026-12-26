@@ -25,10 +25,11 @@ from pipeline.all_india_engine import (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Low-priority background pre-warming of top 12 Indian cities
-    task = asyncio.create_task(prewarm_top_cities())
+    # Skip background 12-city pre-warm on Vercel serverless cold starts
+    task = None if os.environ.get("VERCEL") else asyncio.create_task(prewarm_top_cities())
     yield
-    task.cancel()
+    if task:
+        task.cancel()
 
 
 app = FastAPI(

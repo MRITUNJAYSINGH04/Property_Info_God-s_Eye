@@ -15,6 +15,7 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 import pathlib
 import re
 import sqlite3
@@ -25,7 +26,7 @@ from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 import httpx
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CACHE_DIR = ROOT / "cache"
+CACHE_DIR = pathlib.Path("/tmp/property_cache") if os.environ.get("VERCEL") else (ROOT / "cache")
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 TILE_DB_PATH = CACHE_DIR / "tile_cache.db"
 
