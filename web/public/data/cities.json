@@ -1,8 +1,9 @@
 {
-  "gurgaon": { "name": "Gurugram", "center": [77.065, 28.425], "zoom": 12.4, "state": "Haryana" },
+  "india": { "name": "India (All)", "center": [78.9629, 20.5937], "zoom": 4.8, "state": "India" },
   "pune": { "name": "Pune", "center": [73.8567, 18.5204], "zoom": 12.4, "state": "Maharashtra" },
   "mumbai": { "name": "Mumbai", "center": [72.8562, 19.0760], "zoom": 12.2, "state": "Maharashtra" },
   "bangalore": { "name": "Bengaluru", "center": [77.6408, 12.9784], "zoom": 12.4, "state": "Karnataka" },
+  "gurgaon": { "name": "Gurugram", "center": [77.065, 28.425], "zoom": 12.4, "state": "Haryana" },
   "hyderabad": { "name": "Hyderabad", "center": [78.3772, 17.4435], "zoom": 12.4, "state": "Telangana" },
   "chennai": { "name": "Chennai", "center": [80.2565, 13.0012], "zoom": 12.2, "state": "Tamil Nadu" },
   "kolkata": { "name": "Kolkata", "center": [88.4100, 22.5726], "zoom": 12.2, "state": "West Bengal" },

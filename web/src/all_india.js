@@ -18,7 +18,7 @@ const inr = (n) => {
   return `₹${Number(n).toLocaleString('en-IN')}`;
 };
 
-export function initAllIndiaEngine(map, { initialCity = 'gurgaon', onCityChange } = {}) {
+export function initAllIndiaEngine(map, { initialCity = 'india', onCityChange } = {}) {
   let clusterIndex = new Supercluster({ radius: 52, maxZoom: 12, minPoints: 2 });
   let currentEntities = [];
   let entityById = new Map();
