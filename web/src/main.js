@@ -1,6 +1,7 @@
 import './style.css';
 import maplibregl from 'maplibre-gl';
 import { addBaseLayers, addSocietyLayers, BASE_MODES, createMap, OVERVIEW, setBaseMode, setHighlights, setSelected, setStates, startPulse } from './map.js';
+import { initAllIndiaEngine } from './all_india.js';
 import { searchSocieties } from './search.js';
 import { createFeed } from './feed.js';
 import { AMENITY_KEYS, DEFAULT_CRITERIA, NEAR, RANK, feetLabel, formatINR, matchSociety, matchUnit, priceFor, roomPasses } from './filters.js';
@@ -34,18 +35,43 @@ let myList = [], allAmenities = [];
 const highlights = { glow: true, bounds: true, labels: true, ...store.get('ff-highlights', {}) };
 
 async function boot() {
-  const cities = await fetch('/data/cities.json').then((r) => r.json()).catch(() => ({ gurgaon: { name: 'Gurugram' } }));
+  const cities = await fetch('/data/cities.json').then((r) => r.json()).catch(() => ({ gurgaon: { name: 'Gurugram', center: [77.065, 28.425], zoom: 12.4 } }));
   cityId = cities[params.get('city')] ? params.get('city') : 'gurgaon';
-  const [city, shapes] = await Promise.all([
-    fetch(`/data/${cityId}.json`).then((r) => r.json()),
-    fetch(`/data/${cityId}-shapes.geojson`).then((r) => r.json()),
-  ]);
+  let city, shapes;
+  if (cityId === 'gurgaon') {
+    [city, shapes] = await Promise.all([
+      fetch(`/data/${cityId}.json`).then((r) => r.json()),
+      fetch(`/data/${cityId}-shapes.geojson`).then((r) => r.json()),
+    ]);
+  } else {
+    const cMeta = cities[cityId];
+    city = {
+      city: cMeta,
+      societies: [],
+      counts: { on_map: 0, for_sale: 0, for_rent: 0, verified: 0 },
+      price_model: { city_yield: 0.036, pairs: 0 },
+      room_model: { n: 0 },
+      events: [],
+    };
+    shapes = { type: 'FeatureCollection', features: [] };
+  }
   data = city;
   OVERVIEW.center = city.city.center;
   OVERVIEW.zoom = city.city.zoom || OVERVIEW.zoom;
   byId = new Map(city.societies.map((s) => [s.id, s]));
   $('city-pick').replaceChildren(...Object.entries(cities).map(([id, c]) => new Option(c.name, id, false, id === cityId)));
-  $('city-pick').onchange = () => { location.search = `?city=${$('city-pick').value}`; };
+  $('city-pick').onchange = () => {
+    const next = $('city-pick').value;
+    if (next === 'gurgaon') { location.search = `?city=${next}`; return; }
+    const cMeta = cities[next];
+    if (map && cMeta?.center) {
+      history.replaceState(null, '', `?city=${next}&nointro=1`);
+      map.flyTo({ center: cMeta.center, zoom: cMeta.zoom || 12.4, duration: 1600 });
+      $('note').textContent = `All-India Live Intelligence · ${cMeta.name} (${cMeta.state || 'India'}) — pan or zoom to inspect properties`;
+    } else {
+      location.search = `?city=${next}&nointro=1`;
+    }
+  };
 
   const freq = new Map();
   for (const s of city.societies) for (const a of s.amenities) freq.set(a, (freq.get(a) || 0) + 1);
@@ -84,6 +110,7 @@ async function boot() {
     setBaseMode(map, baseMode);
     setHighlights(map, highlights);
     startPulse(map);
+    initAllIndiaEngine(map, { initialCity: cityId });
     // any hand on the map stops a running tour
     for (const ev of ['dragstart', 'wheel', 'touchstart']) map.on(ev, (e) => { if (e.originalEvent) stopTour(); });
     for (const l of ['bld', 'site-fill', 'glow']) {

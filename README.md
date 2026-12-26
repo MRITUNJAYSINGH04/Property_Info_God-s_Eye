@@ -1,84 +1,269 @@
-# Flat Finder
+# Property Info God's Eye (`Property_Info_God-s_Eye`)
 
-Every housing society in a city on one night map. Set the smallest bedroom you can live with, size, BHK, amenities and budget, and watch the societies that fit light up. Every number links to where it came from.
+**All-India On-Demand Geospatial & Real-Estate Intelligence Platform** built on top of MapLibre GL, Supercluster, and an async FastAPI Stale-While-Revalidate (SWR) multi-source aggregation engine.
 
-Gurugram is first: about 2,700 projects from Magicbricks, building outlines from OpenStreetMap, and a set of societies verified by reading builder brochures and HRERA plans.
+Pan or zoom into **any city, locality, or 6-digit PIN code across India** (or switch between 13 pre-indexed metros including Gurugram, Pune, Mumbai, Bengaluru, Hyderabad, Chennai, Kolkata, Ahmedabad, New Delhi, Jaipur, Chandigarh, Kochi, and Lucknow) to stream live building footprints, State RERA compliance metadata, Ready Reckoner vs. market pricing, parking & flat-buyer specs, airport/railway/metro distance matrices, Wikimedia/satellite photos, and live AQI/elevation telemetry.
 
-## What the colours mean
+---
 
-- **Bright**: matches your search.
-- **Amber**: likely. The rooms we have read pass, but not every bedroom has been read yet.
-- **Faint outline**: not checked yet. We have no room sizes for it, so it is neither a pass nor a fail.
-- **Dark**: does not match.
+## Key Capabilities
 
-Building shapes come from OpenStreetMap where they are mapped. Where they are not, towers are drawn from the listed tower count and say "approximate shape" on the card. Shapes are visual only; data numbers are never estimated.
+- **All-India Viewport-Driven Tile Loading (`z/x/y`):** Dynamically loads only the active map viewport using slippy-map tile keys (`z=12`/`13`), with client-side `Supercluster` clustering at `z < 12` and individual interactive pins at `z >= 12`.
+- **Stale-While-Revalidate (SWR) & Parallel Mirror Racing:** Two-phase SSE stream (`/api/viewport/stream`) emits cached/instant locality data in `<50ms`, while racing 4 OpenStreetMap Overpass mirrors in parallel (`asyncio.wait(..., return_when=FIRST_COMPLETED)`, `6s` timeout) and persisting tiles to SQLite (`cache/tile_cache.db`, WAL mode) for `<5ms` revisits.
+- **Multi-State RERA Adapters:** Covers `MahaRERA`, `HRERA`, `K-RERA`, `TGRERA`, `TNRERA`, `GujRERA`, `UP-RERA`, `WBRERA`, `RERA Rajasthan`, `K-RERA Kerala`, `MP-RERA`, `RERA Chandigarh`, and `Delhi RERA`.
+- **A-to-Z Property Dossier Drawer:**
+  - **Photo Gallery & Lightbox:** Wikimedia Commons Geosearch + Wikipedia Geosearch + Esri World Imagery satellite pinpoint preview.
+  - **Plain-Text Full Street Address & Civic Hierarchy:** OSM `addr:*` + Photon reverse geocoding + India Post PIN lookup with one-click **Copy Address**.
+  - **Seller, Owner, Buyer & Contact Directory:** Developer/promoter details, public OSM/RERA contacts (`Verified Public Record` vs `Directory Lookup`), active buyer demand profile, negotiation spread, and deep links to official IGR/RERA and live portal listings.
+  - **Parking & Flat-Buyer Checklist:** Covered stilt/basement slots, visitor/two-wheeler parking, EV charging readiness, BHK configurations, carpet vs. super built-up area, water/power backup, security/lifts, maintenance, and estimated property tax.
+  - **Airport, Railway & Civic Distance Matrix:** Nearest commercial airport (`INDIA_AIRPORTS`), major railway junction (`INDIA_RAILWAY_JUNCTIONS`), metro/rail station, hospital, school, park, and competing properties.
+- **Interactive Click-to-Fly-To Map Navigation:** Clicking any distance item or live HUD chip flies the map camera (`flyTo`) to that pinpoint, renders a dashed route line + pulsing target marker + popup, and provides a **`Return to Property`** pill.
 
-## How bedroom sizes are read
+---
 
-Four sources, most trusted first. Each unit on a card says which one it came from.
+## System Architecture
 
-1. **Checked by hand**: rooms read from builder brochures or HRERA plans by a person, page cited (`data/verified/<city>.json`).
-2. **OCR of a floor plan image**: macOS's built-in text recognition reads every printed size on the plan; code pairs each size with its own room label and takes the smallest bedroom. Free and local (`pipeline/plan_ocr.py`). Where Jev also read the plan, the two must agree within 2 inches.
-3. **OCR of brochures and HRERA filings**: the same reading on brochure pages and HRERA "approved building plans" (`pipeline/brochure_ocr.py`, `pipeline/hrera.py`). A page can hold two unit plans, so these are never "complete": a failing room still fails, passing rooms only make a society "likely".
-4. **Jev (TypeSafe)**: a fast typed-decision model that answers multiple-choice and yes/no questions about the plan image (`pipeline/jev_reader.py`). Used as a cross-check and a fallback. In spot checks it overstated a room about 1 time in 10, so a Jev-only reading is never more than "likely".
+```mermaid
+flowchart TB
+    subgraph Frontend["Frontend — Vite + MapLibre GL + Supercluster (127.0.0.1:5173)"]
+        UI["Map Explorer + Telemetry HUD"]
+        SC["Supercluster Spatial Index"]
+        Drawer["A-to-Z Property Dossier Drawer"]
+        UI --> SC
+        UI --> Drawer
+    end
 
-Bedrooms under 8 ft wide are dropped as mis-pairings. Plans that are 3D renders without printed sizes are skipped.
+    subgraph Backend["Async FastAPI Backend (127.0.0.1:8765)"]
+        API["REST & SSE Endpoints (/api/viewport/stream, /api/entity-details, /api/geocode)"]
+        SWR["SWR Engine & Per-Tile asyncio.Lock"]
+        Race["4-Mirror Overpass Parallel Race (6s timeout)"]
+        RERA["All-India State RERA & Benchmark Adapters"]
+        API --> SWR
+        SWR --> Race
+        SWR --> RERA
+    end
 
-## Buy or rent
+    subgraph Storage["Local Storage & Static Datasets"]
+        SQLite["SQLite Tile & Entity Cache (cache/tile_cache.db, WAL)"]
+        Static["Static Metro Datasets (web/public/data/ & web/src/data/)"]
+    end
 
-Every society shows buy prices and monthly rents per BHK: medians, ranges and counts of live Magicbricks listings (22,018 homes for sale and 7,371 for rent in Gurugram). Where a society has no listings, the site shows **our estimate, marked "~"**, with the working shown:
+    subgraph Upstream["Upstream Free / Public Internet Sources"]
+        OSM["OSM Overpass Mirrors (de, kumi, mail.ru, private.coffee)"]
+        Photon["Photon OSM Geocoder & Reverse Geocode"]
+        PinAPI["India Post PIN API (api.postalpincode.in)"]
+        Meteo["Open-Meteo Elevation & Air Quality (AQI)"]
+        Wiki["Wikimedia Commons & Wikipedia Geosearch"]
+        Esri["Esri World Imagery Satellite Preview"]
+    end
 
-- rent from price (or price from rent) using the rental yield measured on 960 society and BHK pairs that have both (about 2.5% of the price per year, correlation between log price and log rent 0.91), using the locality's own yield where it has at least 4 pairs;
-- when there are no listings at all, unit size x the project's price per sq ft, then rent via yield.
-
-Cards also show resident ratings by category, review snippets, the 5-year price per sq ft trend, and links to Google Maps (with Google reviews) and directions.
-
-## Download the data
-
-- `/data/gurgaon-societies.csv`: one row per society (location, type, listings, buy and rent medians and estimates per BHK, ratings, amenities, links).
-- `/data/gurgaon-units.csv`: one row per unit type, with bedroom sizes and sources.
-- "Export these results" on the site downloads whatever your filters currently match.
-
-## Use it inside Claude (connector)
-
-Flat Finder is an MCP server at `https://flat-finder.pages.dev/mcp`. In Claude, add a custom connector with that URL, then ask things like "3 BHK in Gurgaon under ₹80k rent, every bedroom at least 11 by 12, park within 500 m". Tools: `search_societies` (any sector, budget, size, amenity, distance; up to 200 results per call), `breakdown` (group by sector, BHK, amenity, metro distance or rent band), `list_localities`, `get_society` (with reviews and rating categories), `compare_societies`. Listing prices that look like typos are flagged with a reason and not used for filtering.
-
-## Search from a terminal
-
-```bash
-npx github:kairothq/flat-finder --bhk 3,4 --min-bedroom "11'3x12'3" --min-sqft 1620 --amenity squash --likely
-npx github:kairothq/flat-finder --bhk 3 --max-rent 80k --amenity pool
+    Frontend -- "HTTP / SSE (/api proxy)" --> Backend
+    SWR <--> SQLite
+    Frontend --> Static
+    Race --> OSM
+    API --> Photon
+    API --> PinAPI
+    SWR --> Meteo
+    API --> Wiki
+    API --> Esri
 ```
 
-## Use it with Claude Code
+---
 
-`skills/flat-finder/SKILL.md` is a Claude Code skill. Copy it into `~/.claude/skills/flat-finder/` and ask Claude to "add Bangalore to flat finder", "verify Ireo Skyon", or "find me a 3 BHK with every bedroom at least 11 by 12 feet". It follows the same rules as this repo: primary sources first, never estimate, every number keeps its page.
+## Entity-Relationship Diagram
 
-## Run it
+```mermaid
+erDiagram
+    CITY_LOCALITY ||--o{ SPATIAL_TILE : contains
+    SPATIAL_TILE ||--o{ PROPERTY_ENTITY : caches
+    PROPERTY_ENTITY ||--o| RERA_RECORD : matches
+    PROPERTY_ENTITY ||--o| SELLER_OWNER_CONTACT : has
+    PROPERTY_ENTITY ||--o| UNIT_SPEC_PARKING : describes
+    PROPERTY_ENTITY ||--o{ TRANSIT_CIVIC_NODE : nearest_to
+    PROPERTY_ENTITY ||--o{ PROPERTY_MEDIA : displays
+    PROPERTY_ENTITY ||--o{ DATA_PROVENANCE : attributed_to
 
-```bash
-# data
-cd pipeline
-python3 mb_crawl.py list gurgaon && python3 mb_crawl.py projects gurgaon   # polite, cached, resumable
-python3 osm_fetch.py gurgaon
-python3 build_city.py gurgaon                                               # -> web/public/data/
-
-# site
-cd ../web && npm install && npm run dev
+    CITY_LOCALITY {
+        string city
+        string state
+        string zone
+        string pin
+        float price_sqft
+        float circle_rate
+        float yield_pct
+    }
+    SPATIAL_TILE {
+        string tile_key PK
+        float updated_at
+        string phase
+    }
+    PROPERTY_ENTITY {
+        string id PK
+        string name
+        string category
+        string subtype
+        float lat
+        float lng
+        int height
+    }
+    RERA_RECORD {
+        string portal
+        string reg_id
+        string status
+        float stamp_duty_pct
+        int compliance_score
+    }
+    SELLER_OWNER_CONTACT {
+        string developer
+        string role
+        string phone
+        string email
+        string website
+        string listing_channel
+        string buyer_profile
+    }
+    UNIT_SPEC_PARKING {
+        string configs
+        string carpet_range_sqft
+        int floors
+        string covered_slots
+        string ev_charging
+    }
+    TRANSIT_CIVIC_NODE {
+        string id
+        string name
+        string kind
+        float distance_m
+        float road_km
+        int drive_min
+    }
+    PROPERTY_MEDIA {
+        string url
+        string caption
+        string source
+    }
+    DATA_PROVENANCE {
+        string name
+        string url
+        string status
+    }
 ```
 
-Tests: `cd pipeline && uv run --with pytest pytest` and `cd web && npx vitest run --root .. cli web/src`.
+---
 
-Cities live in `data/cities.json`. Gurugram is built; Bengaluru and Mumbai are configured and need the pipeline run (see the skill, Job 2).
+## Viewport Data-Flow & SWR Sequence
 
-Press `/` to search for a society. The Streets button switches to a street map with road and sector names.
+```mermaid
+sequenceDiagram
+    actor User
+    participant Map as MapLibre + Supercluster (5173)
+    participant API as FastAPI SWR Engine (8765)
+    participant DB as SQLite tile_cache.db
+    participant Race as 4 Overpass Mirrors + Open-Meteo
 
-Useful links: `?city=gurgaon`, `?map=streets` or `?map=light`, `?preset=divy` loads the example search, `?open=<society id>` opens one society, `?nointro` skips the globe fly-in.
+    User->>Map: Pan / Zoom or Search City / 6-digit PIN
+    Map->>API: EventSource GET /api/viewport/stream?west&south&east&north&zoom
+    API->>DB: Lookup z/x/y tiles
+    alt Cache Hit (Fresh < 6h)
+        DB-->>API: Cached tile payload
+        API-->>Map: SSE Phase 1 ("cached", <10ms)
+        Map->>Map: Render Supercluster / Pins + HUD
+    else Cache Miss or Stale
+        API-->>Map: SSE Phase 1 ("instant", <50ms locality benchmarks)
+        par Parallel Upstream Race
+            API->>Race: asyncio.wait(4 Overpass mirrors, FIRST_COMPLETED, 6s)
+            API->>Race: Open-Meteo Elevation + AQI
+        end
+        Race-->>API: Fastest mirror elements + live AQI/Elevation
+        API->>DB: Persist enriched tile to SQLite (WAL)
+        API-->>Map: SSE Phase 2 ("live", updated entities & latencies)
+        Map->>Map: Smoothly update pins, counts & HUD telemetry
+    end
+```
 
-## Add verified research
+---
 
-Verified rows live in `data/verified/<city>.json`. Each unit type lists its bedrooms exactly as printed (`12'10"x16'4"` or millimetres `3350x3750`) with the source URL and page. Open a pull request, or use "Research this society" on any card to request one.
+## Data Sources & Attribution
 
-## Sources
+| Source | Protocol / Endpoint | Extracted Fields | Cache TTL | Classification |
+| :--- | :--- | :--- | :--- | :--- |
+| **OSM Overpass (4-Mirror Race)** | `POST /api/interpreter` (`overpass-api.de`, `kumi`, `mail.ru`, `private.coffee`) | Buildings, apartments, commercial towers, schools, hospitals, parks, metro/rail/bus nodes, `contact:*` tags | 6 hours (SQLite) | `Verified Public Record` |
+| **State RERA Adapters** | `MahaRERA`, `HRERA`, `K-RERA`, `TGRERA`, `TNRERA`, `GujRERA`, `UP-RERA`, etc. | Portal URL, stamp duty %, state regulatory mapping, project match metadata | 6 hours | `Adapter Ready` / `~ Estimated` |
+| **Locality & Portal Benchmarks** | Internal `INDIA_LOCALITIES` + Magicbricks/portal index | Price/sq.ft, Ready Reckoner circle rate, 2BHK rent median, rental yield %, buyer demand profile | Static + Live | `~ Estimated` / `Verified Listing` |
+| **Photon OSM Geocoder** | `GET https://photon.komoot.io/api/` & `/reverse` | All-India city/locality search & reverse-geocoded street, district, PIN | On-demand | `Verified Public Record` |
+| **India Post PIN API** | `GET https://api.postalpincode.in/pincode/{pin}` | 6-digit Indian PIN code post office, district, state resolution | On-demand | `Verified Public Record` |
+| **Open-Meteo Elevation & AQI** | `GET api.open-meteo.com/v1/elevation` & `air-quality-api` | Terrain elevation (m), flood risk tier, European AQI, PM2.5 | 6 hours (SQLite) | `Live` |
+| **Wikimedia & Wikipedia Geosearch** | `commons.wikimedia.org/w/api.php` & `en.wikipedia.org/w/api.php` | Geotagged area/landmark photos, thumbnails, captions | 6 hours (SQLite) | `Verified Public Record` |
+| **Esri World Imagery** | `server.arcgisonline.com/.../World_Imagery` | High-res satellite pinpoint snapshot fallback | On-demand | `Live Imagery` |
 
-Magicbricks project pages (listing facts, live sale and rent listings, resident ratings and reviews), OpenStreetMap contributors (outlines, ODbL), Esri World Imagery (basemap), OpenFreeMap (roads and city buildings), HRERA Gurugram and builder brochures (verified rows).
+---
+
+## Backend API Endpoints (`127.0.0.1:8765`)
+
+| Method & Route | Description |
+| :--- | :--- |
+| `GET /api/health` | Service health check, version, indexed cities & localities count |
+| `GET /api/cities` | Returns all 13 Indian metro presets and locality benchmarks |
+| `GET /api/viewport` | Fast SWR JSON viewport query (`west`, `south`, `east`, `north`, `zoom`, `force`) |
+| `GET /api/viewport/stream` | Two-phase Server-Sent Events (`text/event-stream`) viewport loader |
+| `GET /api/entity-details` | Full property dossier: photos, reverse address, airport/rail matrix, parking, checklist, seller/buyer intel |
+| `GET /api/geocode?q=` | All-India city, locality, and 6-digit PIN code geocoder |
+| `GET /api/reverse?lat=&lng=` | Reverse-geocode street address, locality, city, state, and PIN code |
+| `GET /api/export` | Export visible viewport entities as `CSV` or `JSON` |
+| `POST /api/prewarm` | Pre-warm spatial tile cache for top 12 Indian cities |
+
+---
+
+## Project Structure
+
+```text
+Property_Info_God-s_Eye/
+├── backend.py                     # FastAPI server (port 8765) & startup pre-warmer
+├── requirements.txt               # Python dependencies (fastapi, uvicorn, httpx, pydantic)
+├── pipeline/
+│   ├── all_india_engine.py        # SWR engine, 4-mirror Overpass race, SQLite tile cache, RERA & media enrichment
+│   └── ...                        # Legacy Flat Finder crawlers & OCR scripts
+├── scripts/
+│   └── fetch_pune_mumbai_data.py  # Offline Overpass data ingestion script
+├── data/
+│   ├── cities.json                # Metro bounding boxes & centers
+│   └── verified/                  # Verified Gurugram brochure & RERA unit datasets
+└── web/
+    ├── index.html                 # App shell
+    ├── vite.config.js             # Vite dev server & /api proxy to 127.0.0.1:8765
+    ├── package.json               # Frontend dependencies (maplibre-gl, supercluster, vite)
+    ├── public/data/               # Static city JSON/GeoJSON/CSV datasets
+    └── src/
+        ├── main.js                # Map initialization, city switcher, Gurugram filters
+        ├── all_india.js           # Supercluster, SWR SSE client, Telemetry HUD, A-to-Z Drawer & Fly-To
+        ├── map.js                 # MapLibre base styles, 3D buildings & highlight layers
+        └── style.css              # Dark/light themes, HUD, drawer & lightbox styles
+```
+
+---
+
+## Quick Start (Local Setup)
+
+### Prerequisites
+- **Python 3.10+**
+- **Node.js 18+** & `npm`
+
+### 1. Install Backend Dependencies & Start FastAPI (`127.0.0.1:8765`)
+```bash
+pip install -r requirements.txt
+python backend.py
+```
+
+### 2. Install Frontend Dependencies & Start Vite (`127.0.0.1:5173`)
+```bash
+cd web
+npm install
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+Open **`http://127.0.0.1:5173/?city=pune&nointro=1`** (or `http://127.0.0.1:5173`) in your browser.
+
+### Optional: Refresh Static Pune & Mumbai Datasets
+```bash
+python scripts/fetch_pune_mumbai_data.py
+```

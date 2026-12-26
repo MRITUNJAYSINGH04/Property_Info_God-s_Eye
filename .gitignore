@@ -1,12 +1,36 @@
+# Dependencies & Virtual Environments
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Build & Dev Artifacts
+dist/
+web/dist/
+build/
+.vite/
+.gstack/
+.DS_Store
+
+# Secrets & Environment Files
+.env
+.env.*
+*.pem
+*.key
+*secret*
+
+# Runtime Caches, Logs & Databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+cache/
+.cache/
 pipeline/cache/
 pipeline/cache_*.log
 pipeline/out/*/osm_buildings.geojson
-node_modules/
-web/dist/
-.DS_Store
-__pycache__/
-.pytest_cache/
-.gstack/
-
-pipeline/cache_*.log
+*.bak
 data/verified/*-ai.json.bak

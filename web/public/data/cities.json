@@ -1,1 +1,15 @@
-{"gurgaon": {"name": "Gurugram"}}
+{
+  "gurgaon": { "name": "Gurugram", "center": [77.065, 28.425], "zoom": 12.4, "state": "Haryana" },
+  "pune": { "name": "Pune", "center": [73.8567, 18.5204], "zoom": 12.4, "state": "Maharashtra" },
+  "mumbai": { "name": "Mumbai", "center": [72.8562, 19.0760], "zoom": 12.2, "state": "Maharashtra" },
+  "bangalore": { "name": "Bengaluru", "center": [77.6408, 12.9784], "zoom": 12.4, "state": "Karnataka" },
+  "hyderabad": { "name": "Hyderabad", "center": [78.3772, 17.4435], "zoom": 12.4, "state": "Telangana" },
+  "chennai": { "name": "Chennai", "center": [80.2565, 13.0012], "zoom": 12.2, "state": "Tamil Nadu" },
+  "kolkata": { "name": "Kolkata", "center": [88.4100, 22.5726], "zoom": 12.2, "state": "West Bengal" },
+  "ahmedabad": { "name": "Ahmedabad", "center": [72.5108, 23.0225], "zoom": 12.2, "state": "Gujarat" },
+  "delhi": { "name": "New Delhi", "center": [77.2167, 28.6315], "zoom": 12.2, "state": "Delhi" },
+  "jaipur": { "name": "Jaipur", "center": [75.8243, 26.8549], "zoom": 12.4, "state": "Rajasthan" },
+  "chandigarh": { "name": "Chandigarh", "center": [76.7827, 30.7398], "zoom": 12.6, "state": "Chandigarh" },
+  "kochi": { "name": "Kochi", "center": [76.3419, 10.0159], "zoom": 12.4, "state": "Kerala" },
+  "lucknow": { "name": "Lucknow", "center": [81.0000, 26.8500], "zoom": 12.4, "state": "Uttar Pradesh" }
+}
